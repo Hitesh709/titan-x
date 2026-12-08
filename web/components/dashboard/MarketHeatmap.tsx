@@ -7,13 +7,14 @@ import api from "@/lib/api"
 import type { BatchQuotesResponse, MarketQuote, ResearchCompanyPage } from "@/types"
 
 const REFRESH_MS = 30_000
-const MAX_COMPANIES = 100
+const MAX_COMPANIES = 50
 const SIDE_COUNT = 50
 
 export default function MarketHeatmap() {
   const [quotes, setQuotes] = useState<MarketQuote[]>([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const mounted = useRef(true)
 
   const load = useCallback(async (silent = false) => {
@@ -31,9 +32,11 @@ export default function MarketHeatmap() {
       if (mounted.current) {
         setQuotes(live)
         setLastUpdated(new Date())
+        setError(live.length ? null : "The market provider returned no valid live quotes.")
       }
-    } catch {
+    } catch (e) {
       // Keep the last successful live snapshot during temporary feed failures.
+      if (mounted.current) setError(e instanceof Error ? e.message : "Live market data is temporarily unavailable.")
     } finally {
       if (mounted.current) setLoading(false)
     }
@@ -73,7 +76,7 @@ export default function MarketHeatmap() {
         <div className="flex items-center gap-2"><Activity size={16} className="text-titan-400" /><div><h2 className="text-sm font-semibold text-white">Market Heatmap</h2><p className="text-[11px] text-gray-500">Top 100 NSE companies · live winners vs losers</p></div></div>
         <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider"><Radio size={11} className="text-emerald-400" /><span className="text-emerald-400">LIVE</span><span className="text-gray-600">{lastUpdated ? lastUpdated.toLocaleTimeString() : loading ? "loading" : "—"}</span></div>
       </div>
-      {ranked.length === 0 ? <div className="p-8 text-center text-sm text-gray-600">Loading real market quotes…</div> : <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+      {ranked.length === 0 ? <div className="p-8 text-center space-y-3"><p className="text-sm text-gray-400">{loading ? "Loading real market quotes…" : error ?? "No live market quotes are available right now."}</p><button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center rounded-lg border border-cyan-500/30 px-3 py-2 text-xs text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-50">Retry market feed</button></div> : <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.03] overflow-hidden"><div className="px-3 py-2 border-b border-emerald-500/10 flex items-center justify-between"><span className="text-xs font-bold text-emerald-300">TOP 50 WINNERS</span><span className="text-[10px] text-emerald-400">{winners.length}/50</span></div><div className="p-2 grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 gap-1.5">{winners.map((q) => <StockBox key={q.symbol} q={q} positive />)}</div></div>
         <div className="rounded-lg border border-red-500/20 bg-red-500/[0.03] overflow-hidden"><div className="px-3 py-2 border-b border-red-500/10 flex items-center justify-between"><span className="text-xs font-bold text-red-300">TOP 50 LOSERS</span><span className="text-[10px] text-red-400">{losers.length}/50</span></div><div className="p-2 grid grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 gap-1.5">{losers.map((q) => <StockBox key={q.symbol} q={q} positive={false} />)}</div></div>
       </div>}
