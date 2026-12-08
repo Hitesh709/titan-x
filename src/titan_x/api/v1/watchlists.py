@@ -6,14 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from titan_x.api.dependencies import (
     get_current_active_user,
     request_session,
-    require_api_key,
 )
 from titan_x.models.user import User
 from titan_x.api.schemas import PaginatedResponse
 from titan_x.services.watchlist_engine import WatchlistEngine
 from titan_x.services.watchlist_monitor_service import WatchlistMonitorService
 
-router = APIRouter(prefix="/watchlists", tags=["watchlists"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/watchlists", tags=["watchlists"])
 
 
 def _get_engine(
