@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from titan_x.api.dependencies import (
     get_current_active_user,
-    require_api_key,
     request_session,
 )
 from titan_x.api.schemas import MessageResponse, PaginatedResponse
@@ -24,7 +23,6 @@ from titan_x.services.strategy_validation import StrategyValidationService
 backtest_router = APIRouter(
     prefix="/backtests",
     tags=["backtests"],
-    dependencies=[Depends(require_api_key)],
 )
 
 
