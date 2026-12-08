@@ -55,7 +55,18 @@ async def get_state(session,user_id:int):
 
 @router.get("/realtime-status")
 async def realtime_status(current_user:Annotated[User,Depends(get_current_active_user)]):
-    return {"market_connected":MARKET.connected,"messages":MARKET.messages,"last_event_ms":MARKET.last_event_ms,"enabled_users":RUNNER.enabled_users,"cycles":RUNNER.cycles,"paper_trades":RUNNER.trades,"last_cycle_ms":RUNNER.last_cycle_ms}
+    serverless = bool(__import__("os").getenv("VERCEL"))
+    return {
+        "market_connected": MARKET.connected,
+        "execution_mode": "manual" if serverless else "realtime",
+        "background_runner_available": not serverless,
+        "messages": MARKET.messages,
+        "last_event_ms": MARKET.last_event_ms,
+        "enabled_users": RUNNER.enabled_users,
+        "cycles": RUNNER.cycles,
+        "paper_trades": RUNNER.trades,
+        "last_cycle_ms": RUNNER.last_cycle_ms,
+    }
 
 @router.get("/status")
 async def status(current_user:Annotated[User,Depends(get_current_active_user)],session:Annotated[AsyncSession,Depends(request_session)]):
@@ -72,6 +83,15 @@ async def configure(current_user:Annotated[User,Depends(get_current_active_user)
 async def run(current_user:Annotated[User,Depends(get_current_active_user)],session:Annotated[AsyncSession,Depends(request_session)]):
     s=await get_state(session,current_user.id);final,details=await evaluate(s.symbol);s.last_decision=final;s.last_reason=" / ".join(f'{x["timeframe"]}:{x["decision"]}' for x in details);s.last_run_at=datetime.now(timezone.utc)
     account=(await session.execute(select(CryptoPaperAccount).where(CryptoPaperAccount.user_id==current_user.id))).scalar_one_or_none()
+    if account is None:
+        account = CryptoPaperAccount(
+            user_id=current_user.id,
+            initial_capital=D("100000"),
+            cash_balance=D("100000"),
+            currency="USDT",
+        )
+        session.add(account)
+        await session.flush()
     action="HOLD"
     if s.enabled and account:
         p=(await session.execute(select(CryptoPaperPosition).where(CryptoPaperPosition.account_id==account.id,CryptoPaperPosition.symbol==s.symbol))).scalar_one_or_none()
