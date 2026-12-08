@@ -26,11 +26,17 @@ export default function MarketHeatmap() {
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const universe = await api.get<ResearchCompanyPage>(
-        "/research/companies?sort_by=market_cap&sort_desc=true&limit=100&skip=0"
-      )
-      const symbols = (universe.items ?? []).map((x) => x.symbol).filter(Boolean).slice(0, MAX_COMPANIES)
-      const requestedSymbols = symbols.length ? symbols : FALLBACK_SYMBOLS
+      let requestedSymbols = FALLBACK_SYMBOLS
+      try {
+        const universe = await api.get<ResearchCompanyPage>(
+          "/research/companies?sort_by=market_cap&sort_desc=true&limit=100&skip=0"
+        )
+        const symbols = (universe.items ?? []).map((x) => x.symbol).filter(Boolean).slice(0, MAX_COMPANIES)
+        if (symbols.length) requestedSymbols = symbols
+      } catch {
+        // The curated liquid NSE universe keeps the heatmap useful when the
+        // research-company catalogue has not been seeded or is unavailable.
+      }
       const res = await api.get<BatchQuotesResponse & { live?: boolean; source?: string }>(
         `/market-data/quotes?symbols=${encodeURIComponent(requestedSymbols.join(","))}`
       )
