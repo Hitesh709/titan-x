@@ -59,15 +59,30 @@ class MonitoringService:
         if not HAS_PSUTIL:
             return {"available": False, "message": "psutil not installed"}
         try:
-            return {
-                "available": True,
-                "percent": psutil.cpu_percent(interval=0.1),
-                "count": psutil.cpu_count(),
-                "frequency_mhz": psutil.cpu_freq().current if psutil.cpu_freq() else None,
-                "load_avg_1m": os.getloadavg()[0] if hasattr(os, "getloadavg") else None,
-            }
+            percent = psutil.cpu_percent(interval=0.1)
+            count = psutil.cpu_count()
         except Exception as e:
             return {"available": False, "error": str(e)}
+
+        # CPU frequency and load average are optional on containers and
+        # virtualized runners. Their absence must not invalidate CPU usage.
+        try:
+            frequency = psutil.cpu_freq()
+            frequency_mhz = frequency.current if frequency else None
+        except (AttributeError, NotImplementedError, OSError, RuntimeError):
+            frequency_mhz = None
+        try:
+            load_avg_1m = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
+        except (OSError, RuntimeError):
+            load_avg_1m = None
+
+        return {
+            "available": True,
+            "percent": percent,
+            "count": count,
+            "frequency_mhz": frequency_mhz,
+            "load_avg_1m": load_avg_1m,
+        }
 
     async def _get_memory(self) -> dict[str, Any]:
         if not HAS_PSUTIL:
