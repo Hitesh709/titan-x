@@ -26,10 +26,10 @@ export default function CryptoWorkspacePage({mode}:{mode:string}) {
   if(mode==="bot") return <div className="space-y-5"><Header title="Crypto Auto Bot" subtitle="Multi-timeframe paper execution controls" /><CryptoBotPanel/><CryptoAnalytics/></div>
   if(mode==="backtesting") return <CryptoBacktest/>
   if(mode==="watchlists" || mode==="alerts" || mode==="settings" || mode==="risk") return <CryptoTools mode={mode}/>
-  if(mode==="news") return <CryptoResearch/>
+  if(mode==="news") return <CryptoNews/>
   return <CryptoTools mode="risk"/>
 }
 
 function Header({title,subtitle}:{title:string;subtitle:string}) {
- return <div className="flex flex-wrap items-end justify-between gap-3"><div><div className="tx-terminal-badge w-fit mb-3">CRYPTO ENGINE • 24/7</div><h1 className="text-3xl font-black">{title}</h1><p className="text-sm text-slate-500 mt-1">{subtitle}</p></div><Link href="/market-select" className="tx-tab">Market Hub <ArrowRight size={13}/></Link></div>
+ return <div className="flex flex-wrap items-end justify-between gap-3"><div><div className="tx-terminal-badge w-fit mb-3">CRYPTO MARKET DATA</div><h1 className="text-3xl font-black">{title}</h1><p className="text-sm text-slate-500 mt-1">{subtitle}</p></div><Link href="/market-select" className="tx-tab">Market Hub <ArrowRight size={13}/></Link></div>
 }
