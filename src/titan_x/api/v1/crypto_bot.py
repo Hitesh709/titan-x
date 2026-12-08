@@ -97,13 +97,17 @@ async def run(current_user:Annotated[User,Depends(get_current_active_user)],sess
         p=(await session.execute(select(CryptoPaperPosition).where(CryptoPaperPosition.account_id==account.id,CryptoPaperPosition.symbol==s.symbol))).scalar_one_or_none()
         price=D(str(details[1]["price"]))
         if final=="BUY" and p is None:
+            stop_distance=max(D(str(details[1]["atr_proxy"]))*D("1.5"),price*D("0.01"))
+            risk_amount=account.initial_capital*D(str(float(s.risk_per_trade)))/100
+            risk_quantity=risk_amount/stop_distance
             max_notional=account.initial_capital*D(str(float(s.max_position_pct)))/100
             notional=min(account.cash_balance,max_notional)
-            qty=(notional/price).quantize(D("0.00000001"))
+            cap_quantity=notional/price
+            qty=min(risk_quantity,cap_quantity).quantize(D("0.00000001"))
             if qty>0:
                 account.cash_balance-=qty*price
-                p=CryptoPaperPosition(account_id=account.id,user_id=current_user.id,symbol=s.symbol,quantity=qty,average_price=price,current_price=price)
-                session.add(p);session.add(CryptoPaperTrade(account_id=account.id,user_id=current_user.id,symbol=s.symbol,side="BUY",quantity=qty,price=price,reason="crypto-bot MTF BUY"));action="BUY"
+                p=CryptoPaperPosition(account_id=account.id,user_id=current_user.id,symbol=s.symbol,quantity=qty,average_price=price,current_price=price,stop_price=price-stop_distance,take_price=price+(stop_distance*D("2")))
+                session.add(p);session.add(CryptoPaperTrade(account_id=account.id,user_id=current_user.id,symbol=s.symbol,side="BUY",quantity=qty,price=price,reason="crypto-bot MTF BUY with risk sizing"));action="BUY"
         elif final=="SELL" and p is not None and p.quantity>0:
             proceeds=p.quantity*price;realized=(price-p.average_price)*p.quantity;account.cash_balance+=proceeds
             session.add(CryptoPaperTrade(account_id=account.id,user_id=current_user.id,symbol=s.symbol,side="SELL",quantity=p.quantity,price=price,realized_pnl=realized,reason="crypto-bot MTF SELL"));await session.delete(p);action="SELL"
