@@ -5,15 +5,15 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from titan_x.api.dependencies import get_cache, get_news_engine, require_api_key
+from titan_x.api.dependencies import get_cache, get_current_active_user, get_news_engine, require_api_key
 from titan_x.api.schemas import MessageResponse, PaginatedResponse
 from titan_x.infrastructure.cache import RedisCache
+from titan_x.models.user import User
 from titan_x.services.news_engine import NewsEngine
 
 news_router = APIRouter(
     prefix="/news",
     tags=["news"],
-    dependencies=[Depends(require_api_key)],
 )
 
 
@@ -58,7 +58,7 @@ class IngestRequest(BaseModel):
     run_nlp: bool = True
 
 
-@news_router.post("/ingest", response_model=IngestResponse, status_code=status.HTTP_201_CREATED)
+@news_router.post("/ingest", response_model=IngestResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
 async def ingest_news(
     body: IngestRequest,
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
@@ -69,6 +69,7 @@ async def ingest_news(
 
 @news_router.get("/search", response_model=PaginatedResponse[NewsArticleResponse])
 async def search_news(
+    _: Annotated[User, Depends(get_current_active_user)],
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
     query: str | None = Query(None, min_length=2),
     symbol: str | None = Query(None, min_length=1, max_length=16),
@@ -89,6 +90,7 @@ async def search_news(
 
 @news_router.get("/{article_id}", response_model=NewsArticleResponse)
 async def get_article(
+    _: Annotated[User, Depends(get_current_active_user)],
     article_id: int,
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
 ) -> NewsArticleResponse:
@@ -100,6 +102,7 @@ async def get_article(
 
 @news_router.get("", response_model=PaginatedResponse[NewsArticleResponse])
 async def list_news(
+    _: Annotated[User, Depends(get_current_active_user)],
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
     cache: Annotated[RedisCache, Depends(get_cache)],
     skip: int = Query(0, ge=0),
@@ -118,6 +121,7 @@ async def list_news(
 
 @news_router.get("/meta/sources", response_model=list[str])
 async def list_sources(
+    _: Annotated[User, Depends(get_current_active_user)],
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
 ) -> list[str]:
     return await engine.list_sources()
@@ -125,6 +129,7 @@ async def list_sources(
 
 @news_router.get("/meta/categories", response_model=list[CategoryResponse])
 async def list_categories(
+    _: Annotated[User, Depends(get_current_active_user)],
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
 ) -> list[CategoryResponse]:
     categories = await engine.list_categories()
@@ -133,6 +138,7 @@ async def list_categories(
 
 @news_router.get("/meta/stats", response_model=NewsStatsResponse)
 async def get_stats(
+    _: Annotated[User, Depends(get_current_active_user)],
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
 ) -> NewsStatsResponse:
     stats = await engine.get_stats()
@@ -141,6 +147,7 @@ async def get_stats(
 
 @news_router.delete("/{article_id}", response_model=MessageResponse)
 async def delete_article(
+    _: Annotated[User, Depends(get_current_active_user)],
     article_id: int,
     engine: Annotated[NewsEngine, Depends(get_news_engine)],
 ) -> MessageResponse:
