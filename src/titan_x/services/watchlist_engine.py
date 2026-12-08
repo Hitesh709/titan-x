@@ -220,8 +220,31 @@ class WatchlistEngine:
         watchlist = await self._watchlist_repo.get(watchlist_id)
         if watchlist is None or watchlist.user_id != user_id:
             return False
+
+        # Validate the complete list before writing anything. Without the
+        # watchlist scope here, a caller could reorder another user's items
+        # by supplying their item IDs.
+        if len(item_ids) != len(set(item_ids)):
+            return False
+        if item_ids:
+            result = await self._session.execute(
+                select(WatchlistItem.id).where(
+                    WatchlistItem.watchlist_id == watchlist_id,
+                    WatchlistItem.id.in_(item_ids),
+                )
+            )
+            if set(result.scalars().all()) != set(item_ids):
+                return False
+
         for idx, item_id in enumerate(item_ids):
-            await self._item_repo.update(item_id, sort_order=idx)
+            await self._session.execute(
+                sql_update(WatchlistItem)
+                .where(
+                    WatchlistItem.id == item_id,
+                    WatchlistItem.watchlist_id == watchlist_id,
+                )
+                .values(sort_order=idx)
+            )
         return True
 
     async def list_items(
