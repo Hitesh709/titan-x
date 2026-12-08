@@ -19,12 +19,12 @@ export default function PortfolioHoldingsPage() {
   const ensureAccount = async () => {
     try {
       await api.get("/paper-trading/account")
-    } catch {
-      try {
-        await api.post("/paper-trading/account?initial_capital=100000", {})
-      } catch {
-        /* account may already exist or creation failed; load() will surface errors */
-      }
+    } catch (error) {
+      // Create the starter paper account only when the API explicitly confirms
+      // that this user has no account. Never create one after auth/network/DB errors.
+      const message = error instanceof Error ? error.message : ""
+      if (!/no paper account/i.test(message)) throw error
+      await api.post("/paper-trading/account?initial_capital=100000", {})
     }
   }
 
