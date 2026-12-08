@@ -131,7 +131,23 @@ class TestSystemMetric:
         assert health["queue"]["available"] is True
         assert health["queue"]["running_jobs"] >= 1
 
-    async def test_system_health_cpu_memory(self, service, session):
+    async def test_system_health_cpu_memory(self, service, session, monkeypatch):
+        from types import SimpleNamespace
+        from titan_x.services import monitoring_service
+
+        monkeypatch.setattr(monitoring_service, "HAS_PSUTIL", True)
+        monkeypatch.setattr(monitoring_service.psutil, "cpu_percent", lambda interval=0.1: 12.5)
+        monkeypatch.setattr(monitoring_service.psutil, "cpu_count", lambda: 2)
+        monkeypatch.setattr(
+            monitoring_service.psutil,
+            "virtual_memory",
+            lambda: SimpleNamespace(
+                total=8 * 1024**3,
+                available=4 * 1024**3,
+                used=4 * 1024**3,
+                percent=50.0,
+            ),
+        )
         health = await service.get_system_health()
         assert health["cpu"]["available"] is True
         assert health["memory"]["available"] is True
