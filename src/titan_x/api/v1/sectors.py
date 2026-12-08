@@ -4,14 +4,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
-from titan_x.api.dependencies import get_sector_engine, require_api_key
+from titan_x.api.dependencies import get_current_active_user, get_sector_engine
 from titan_x.api.schemas import MessageResponse, PaginatedResponse
+from titan_x.models.user import User
 from titan_x.services.sector_engine import SectorEngine
 
 sector_router = APIRouter(
     prefix="/sectors",
     tags=["sectors"],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 
