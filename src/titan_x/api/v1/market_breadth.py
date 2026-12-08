@@ -4,14 +4,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
-from titan_x.api.dependencies import get_market_breadth_engine, require_api_key
+from titan_x.api.dependencies import get_current_active_user, get_market_breadth_engine
 from titan_x.api.schemas import MessageResponse, PaginatedResponse
+from titan_x.models.user import User
 from titan_x.services.market_breadth_engine import MarketBreadthEngine
 
 market_breadth_router = APIRouter(
     prefix="/market-breadth",
     tags=["market-breadth"],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 
