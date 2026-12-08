@@ -35,6 +35,7 @@ export default function CryptoTools({mode}:{mode:"watchlists"|"alerts"|"settings
     }
     const ids=Object.fromEntries(items.map((i:any)=>[i.symbol,i.id])) as Record<string,number>
     if(alive){setWatchlistId(wl.id);setItemIds(ids);setWatch(items.map((i:any)=>i.symbol))}
+    try{const prefs=await api.get<Record<string,string>>("/preferences");if(alive&&prefs["crypto.default_symbol"]&&COINS.includes(prefs["crypto.default_symbol"]))setDefaultSymbol(prefs["crypto.default_symbol"])}catch{}
     const serverRules:Rule[]=[]
     for(const item of items){const alerts=await api.get<any[]>(`/watchlists/${wl.id}/alerts`);for(const a of alerts){if(a.watchlist_item_id===item.id)serverRules.push(asRule(a,item,wl.id))}}
     if(alive){setRules(serverRules);setStorage("account");setMessage("Synced with your account")}
