@@ -7,8 +7,14 @@ import api from "@/lib/api"
 import type { BatchQuotesResponse, MarketQuote, ResearchCompanyPage } from "@/types"
 
 const REFRESH_MS = 30_000
-const MAX_COMPANIES = 50
-const SIDE_COUNT = 50
+const MAX_COMPANIES = 25
+const SIDE_COUNT = 25
+const FALLBACK_SYMBOLS = [
+  "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN",
+  "BHARTIARTL", "ITC", "BAJFINANCE", "MARUTI", "ADANIENT", "TATAMOTORS",
+  "LT", "AXISBANK", "KOTAKBANK", "SUNPHARMA", "WIPRO", "HCLTECH",
+  "NTPC", "POWERGRID", "TITAN", "ASIANPAINT", "ULTRACEMCO", "ONGC", "TATASTEEL",
+]
 
 export default function MarketHeatmap() {
   const [quotes, setQuotes] = useState<MarketQuote[]>([])
@@ -24,9 +30,9 @@ export default function MarketHeatmap() {
         "/research/companies?sort_by=market_cap&sort_desc=true&limit=100&skip=0"
       )
       const symbols = (universe.items ?? []).map((x) => x.symbol).filter(Boolean).slice(0, MAX_COMPANIES)
-      if (!symbols.length) return
+      const requestedSymbols = symbols.length ? symbols : FALLBACK_SYMBOLS
       const res = await api.get<BatchQuotesResponse & { live?: boolean; source?: string }>(
-        `/market-data/quotes?symbols=${encodeURIComponent(symbols.join(","))}`
+        `/market-data/quotes?symbols=${encodeURIComponent(requestedSymbols.join(","))}`
       )
       const live = (res.quotes ?? []).filter((q) => q.last_price != null && q.change_percent != null)
       if (mounted.current) {
