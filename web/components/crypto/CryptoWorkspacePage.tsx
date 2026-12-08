@@ -12,6 +12,7 @@ import CryptoResearch from "./CryptoResearch"
 import CryptoBotPanel from "./CryptoBotPanel"
 import CryptoTools from "./CryptoTools"
 import CryptoBacktest from "./CryptoBacktest"
+import CryptoNews from "./CryptoNews"
 
 export default function CryptoWorkspacePage({mode}:{mode:string}) {
   const [symbol,setSymbol]=useState("BTCUSDT")
