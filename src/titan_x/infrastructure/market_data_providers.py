@@ -221,13 +221,26 @@ class YahooFinanceProvider(MarketDataProvider):
         if not result:
             raise ValueError(f"No Yahoo quote for {symbol}")
         meta = result[0].get("meta") or {}
+        last_price = meta.get("regularMarketPrice")
+        prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
+        change = (
+            float(last_price) - float(prev_close)
+            if last_price is not None and prev_close not in (None, 0)
+            else None
+        )
+        change_percent = (
+            change / float(prev_close) * 100
+            if change is not None and prev_close not in (None, 0)
+            else None
+        )
         return {
             "symbol": meta.get("symbol", self._normalize_symbol(symbol)),
-            "last_price": meta.get("regularMarketPrice"),
-            "prev_close": meta.get("chartPreviousClose"),
-            "change": None,
-            "change_percent": None,
+            "last_price": last_price,
+            "prev_close": prev_close,
+            "change": change,
+            "change_percent": change_percent,
             "volume": meta.get("regularMarketVolume"),
+            "day_open": meta.get("regularMarketOpen"),
             "day_high": meta.get("regularMarketDayHigh"),
             "day_low": meta.get("regularMarketDayLow"),
             "currency": meta.get("currency"),
