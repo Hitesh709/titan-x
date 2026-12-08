@@ -131,7 +131,19 @@ class ApiClient {
       throw new Error(detail || "API Error")
     }
 
-    return res.json()
+    // DELETE endpoints commonly return 204 No Content. Calling res.json()
+    // for an empty response throws a SyntaxError and makes successful deletes
+    // look like failures to the UI.
+    if (res.status === 204) return undefined as T
+
+    const responseText = await res.text()
+    if (!responseText.trim()) return undefined as T
+
+    try {
+      return JSON.parse(responseText) as T
+    } catch {
+      throw new Error("API returned an invalid JSON response")
+    }
   }
 
   get<T = unknown>(endpoint: string) { return this.request<T>(endpoint) }
