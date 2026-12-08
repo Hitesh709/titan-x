@@ -13,8 +13,30 @@ async def _one(provider, item):
     symbol,name,yahoo = item
     try:
         q = await provider.get_quote(yahoo)
-        if q.get("last_price") is None: return None
-        return {"symbol":symbol,"name":name,"trade_date":datetime.now(timezone.utc).date().isoformat(),"open":q.get("day_open"),"high":q.get("day_high"),"low":q.get("day_low"),"close":q.get("last_price"),"prev_close":q.get("prev_close"),"change":q.get("change"),"change_pct":q.get("change_percent"),"volume":q.get("volume"),"source":"yahoo"}
+        last_price = q.get("last_price")
+        prev_close = q.get("prev_close")
+        if last_price is None:
+            return None
+        change = q.get("change")
+        if change is None and prev_close not in (None, 0):
+            change = float(last_price) - float(prev_close)
+        change_pct = q.get("change_percent")
+        if change_pct is None and change is not None and prev_close not in (None, 0):
+            change_pct = float(change) / float(prev_close) * 100
+        return {
+            "symbol": symbol,
+            "name": name,
+            "trade_date": datetime.now(timezone.utc).date().isoformat(),
+            "open": q.get("day_open") or last_price,
+            "high": q.get("day_high") or last_price,
+            "low": q.get("day_low") or last_price,
+            "close": last_price,
+            "prev_close": prev_close,
+            "change": change if change is not None else 0.0,
+            "change_pct": change_pct if change_pct is not None else 0.0,
+            "volume": q.get("volume") or 0,
+            "source": "yahoo",
+        }
     except Exception: return None
 
 @router.get("")
