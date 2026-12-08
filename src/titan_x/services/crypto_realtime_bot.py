@@ -219,7 +219,9 @@ class CryptoRealtimeBotRunner:
                     reason=f"REALTIME MTF {details}",
                 )
             )
-            position.quantity = D("0")
+            # Delete the closed row so the unique (account_id, symbol) constraint
+            # does not block a later BUY for the same pair.
+            await session.delete(position)
             self.trades += 1
 
 
