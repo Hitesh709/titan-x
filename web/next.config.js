@@ -2,9 +2,7 @@ const path = require('path')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Render runs the normal Next.js production server. Do not use standalone
-  // output here; `next start` is the correct runtime for this service.
-  // This also prevents the standalone/next-start mismatch seen in Render logs.
+  // Frontend is deployed on Vercel; API requests are proxied to the Vercel FastAPI project.
   images: {
     domains: [],
   },
