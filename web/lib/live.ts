@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react"
 
-export const LIVE_REFRESH_MS = 5_000
+export const LIVE_REFRESH_MS = 30_000
 export const LIVE_REFRESH_EVENT = "titanx:live-refresh"
 
 export function startLiveTicker(): () => void {
