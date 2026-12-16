@@ -11,17 +11,17 @@ export default function ForgotPasswordPage() {
   const { forgotPassword } = useAuth()
   const [email, setEmail] = useState("")
   const [error, setError] = useState("")
-  const [resetUrl, setResetUrl] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    setResetUrl(null)
+    setSubmitted(false)
     setLoading(true)
     try {
-      const res = await forgotPassword(email)
-      setResetUrl(res.reset_url ?? null)
+      await forgotPassword(email.trim().toLowerCase())
+      setSubmitted(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong")
     } finally {
@@ -46,18 +46,13 @@ export default function ForgotPasswordPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <FormError message={error} />
 
-        {resetUrl && (
-          <div className="space-y-3">
-            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm">
-              Reset link generated. Click below to set a new password.
-            </div>
-            <a href={resetUrl} className="btn-primary w-full justify-center">
-              Reset Password
-            </a>
+        {submitted && (
+          <div role="status" className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm">
+            If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.
           </div>
         )}
 
-        {!resetUrl && (
+        {!submitted && (
           <>
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-400 mb-1.5">
