@@ -210,7 +210,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
   useEffect(() => {
     let active = true
     setLoading(true); setError(null)
-    api.get<ChartData>(`/fusion/chart/${encodeURIComponent(symbol)}?interval=${interval}&period=${period}`)
+    api.get<ChartData>(`/fusion/chart?symbol=${encodeURIComponent(symbol)}&interval=${interval}&period=${period}`)
       .then(response => { if (active) setChart(response) })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "Chart data unavailable") })
       .finally(() => { if (active) setLoading(false) })
