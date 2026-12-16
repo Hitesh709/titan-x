@@ -230,9 +230,12 @@ async def logout_all(current_user: Annotated[User, Depends(get_current_active_us
 
 @auth_router.post("/auth/forgot-password", response_model=ForgotPasswordResponse)
 async def forgot_password(body: ForgotPasswordRequest, service: Annotated[AuthService, Depends(get_auth_service)], settings: Annotated[Settings, Depends(get_settings)]) -> ForgotPasswordResponse:
-    token = await service.forgot_password(email=body.email)
-    reset_url = f"{settings.frontend_url.rstrip('/')}/reset-password?token={token}" if token is not None else None
-    return ForgotPasswordResponse(message="If the email exists, a password reset link has been sent", reset_url=reset_url)
+    email = str(body.email).strip().lower()
+    token = await service.forgot_password(email=email)
+    if token is not None:
+        await service.send_password_reset_email(email=email, token=token)
+    # Never return reset tokens or reset URLs from this endpoint.
+    return ForgotPasswordResponse(message="If the email exists, a password reset link has been sent")
 
 
 @auth_router.post("/auth/reset-password", response_model=MessageResponse)
