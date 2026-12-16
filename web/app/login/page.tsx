@@ -169,17 +169,20 @@ function LoginInner() {
   }, [qrMode, qrSeconds, qrStatus])
 
   const cancelQr = async () => {
-    if (!qr) return
-
-    try {
-      await api.post("/auth/qr/cancel", { challenge_id: qr.challenge_id })
-    } catch {
-      // The local state is still reset even if the cancellation request fails.
+    // Always leave QR mode, even when QR creation failed before a challenge existed.
+    // This prevents the login screen from becoming stuck on the QR page.
+    if (qr) {
+      try {
+        await api.post("/auth/qr/cancel", { challenge_id: qr.challenge_id })
+      } catch {
+        // The local state is still reset even if the cancellation request fails.
+      }
     }
 
     resetQr()
     setQrMode(false)
     setNotice("")
+    setError("")
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -378,10 +381,10 @@ function LoginInner() {
             onClick={() => {
               void cancelQr()
             }}
-            className="w-full text-sm text-gray-400 hover:text-white"
+            className="w-full rounded-xl border border-white/15 py-3 text-sm text-gray-300 hover:bg-white/5 hover:text-white"
           >
             <Smartphone className="inline-block mr-1 h-4 w-4" />
-            Login another way
+            Back to password login
           </button>
         </div>
       ) : (
