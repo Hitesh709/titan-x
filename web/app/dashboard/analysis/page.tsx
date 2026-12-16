@@ -134,7 +134,7 @@ export default function AnalysisPage() {
     return scriptOptions
       .filter((s) => s.startsWith(q))
       .concat(scriptOptions.filter((s) => !s.startsWith(q) && s.includes(q)))
-      .slice(0, 12)
+      .slice(0, 100)
   }, [scriptOptions, searchTerm])
 
   useEffect(() => {
@@ -265,7 +265,7 @@ export default function AnalysisPage() {
           <div className="relative flex-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value.toUpperCase()); setSearchOpen(true) }} onFocus={() => setSearchOpen(true)} onKeyDown={(e) => { if (e.key === "Enter") submitSearch() }} placeholder="Search NSE script e.g. RELIANCE, TCS, INFY" className="w-full bg-titan-900 border border-white/10 rounded-lg pl-10 pr-4 py-3 text-sm text-white placeholder:text-gray-600 outline-none focus:border-titan-500" />
-            {searchOpen && filteredScripts.length > 0 && <div className="absolute z-30 mt-1 w-full max-h-72 overflow-y-auto rounded-lg border border-white/10 bg-[#111525] shadow-2xl">{filteredScripts.map((item) => <button key={item} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void loadStock(item)} className="w-full px-4 py-3 text-left text-sm text-gray-200 hover:bg-white/10 flex items-center justify-between"><span>{item}</span><span className="text-[10px] text-gray-500">NSE</span></button>)}</div>}
+            {searchOpen && filteredScripts.length > 0 && <div className="absolute z-40 mt-1 w-full max-h-[60vh] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-[#111525] p-2 shadow-2xl"><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1">{filteredScripts.map((item) => <button key={item} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void loadStock(item)} className="min-w-0 rounded-md px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/10 flex items-center justify-between gap-2"><span className="truncate">{item}</span><span className="shrink-0 text-[10px] text-gray-500">NSE</span></button>)}</div>{searchLoading && <p className="px-2 py-2 text-xs text-gray-500">Searching NSE listings…</p>}</div>}
           </div>
           <button onClick={submitSearch} className="inline-flex items-center justify-center gap-2 rounded-lg bg-titan-600 px-5 py-3 text-sm font-semibold text-white hover:bg-titan-500"><Search size={15} /> Analyze Script</button>
         </div>
