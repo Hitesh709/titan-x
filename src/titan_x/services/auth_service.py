@@ -1,5 +1,8 @@
 import json
+import logging
 from datetime import datetime, timezone
+
+import httpx
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +22,9 @@ from titan_x.models.refresh_token import RefreshToken
 from titan_x.models.user import User
 from titan_x.security.mfa import verify_totp
 from titan_x.security.mfa_storage import decrypt_mfa_secret, hash_recovery_code
+
+
+logger = logging.getLogger(__name__)
 
 
 class AuthService:
@@ -126,6 +132,68 @@ class AuthService:
         if user is None:
             return None
         return create_password_reset_token(user.id, user.email, self._settings)
+
+    async def send_password_reset_email(self, email: str, token: str) -> bool:
+        """Send a short-lived password reset link through Resend."""
+        api_key = self._settings.resend_api_key
+        if api_key is None:
+            logger.error("password_reset_email_failed reason=resend_api_key_missing")
+            return False
+
+        frontend_url = self._settings.frontend_url.rstrip("/")
+        reset_url = f"{frontend_url}/reset-password?token={token}"
+        from_email = self._settings.resend_from_email
+        from_value = (
+            f"{self._settings.resend_from_name} <{from_email}>"
+            if self._settings.resend_from_name
+            else from_email
+        )
+        text = (
+            "We received a request to reset your TITAN X password.\\n\\n"
+            f"Use this secure link to choose a new password: {reset_url}\\n\\n"
+            "This link expires in 30 minutes. If you did not request this change, "
+            "you can ignore this email."
+        )
+        html = (
+            '<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033">'
+            "<h2>TITAN X password reset</h2>"
+            "<p>We received a request to reset your TITAN X password.</p>"
+            f'<p><a href="{reset_url}" style="display:inline-block;padding:12px 20px;'
+            'background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">'
+            "Reset password</a></p>"
+            "<p>This link expires in 30 minutes. If you did not request this change, "
+            "you can ignore this email.</p></div>"
+        )
+        payload = {
+            "from": from_value,
+            "to": [email],
+            "subject": "Reset your TITAN X password",
+            "text": text,
+            "html": html,
+        }
+        headers = {
+            "Authorization": f"Bearer {api_key.get_secret_value()}",
+            "Content-Type": "application/json",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.post(
+                    "https://api.resend.com/emails", headers=headers, json=payload
+                )
+            if response.is_success:
+                logger.info("password_reset_email_sent provider=resend")
+                return True
+            logger.error(
+                "password_reset_email_failed provider=resend status=%s body=%s",
+                response.status_code,
+                response.text.replace("\\n", " ")[:300],
+            )
+        except httpx.HTTPError as exc:
+            logger.error(
+                "password_reset_email_failed provider=resend error=%s",
+                type(exc).__name__,
+            )
+        return False
 
     async def reset_password(self, token: str, new_password: str) -> None:
         try:
