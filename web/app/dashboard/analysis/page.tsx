@@ -114,6 +114,8 @@ export default function AnalysisPage() {
   const [searchTerm, setSearchTerm] = useState(requestedSymbol || "RELIANCE")
   const [symbol, setSymbol] = useState(requestedSymbol || "RELIANCE")
   const [searchOpen, setSearchOpen] = useState(false)
+  const [remoteScripts, setRemoteScripts] = useState<Array<{ symbol: string; company_name?: string }>>([])
+  const [searchLoading, setSearchLoading] = useState(false)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [history, setHistory] = useState<IndexHistoryPoint[]>([])
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null)
@@ -121,12 +123,46 @@ export default function AnalysisPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const scriptOptions = useMemo(() => Array.from(new Set([...COMMON_NSE_SCRIPTS, ...recommendations.map((r) => r.symbol).filter(Boolean)])).sort(), [recommendations])
+  const scriptOptions = useMemo(() => Array.from(new Set([
+    ...remoteScripts.map((item) => item.symbol),
+    ...COMMON_NSE_SCRIPTS,
+    ...recommendations.map((r) => r.symbol).filter(Boolean),
+  ])).sort(), [remoteScripts, recommendations])
   const filteredScripts = useMemo(() => {
     const q = searchTerm.trim().toUpperCase()
     if (!q) return scriptOptions.slice(0, 12)
-    return scriptOptions.filter((s) => s.includes(q)).slice(0, 12)
+    return scriptOptions
+      .filter((s) => s.startsWith(q))
+      .concat(scriptOptions.filter((s) => !s.startsWith(q) && s.includes(q)))
+      .slice(0, 12)
   }, [scriptOptions, searchTerm])
+
+  useEffect(() => {
+    const query = searchTerm.trim()
+    if (!query) {
+      setRemoteScripts([])
+      setSearchLoading(false)
+      return
+    }
+    let active = true
+    const timer = setTimeout(async () => {
+      setSearchLoading(true)
+      try {
+        const result = await api.get<{ items?: Array<{ symbol: string; company_name?: string }> }>(
+          `/companies?search=${encodeURIComponent(query)}&exchange=NSE&limit=20&order_by=symbol`,
+        )
+        if (active) setRemoteScripts(result.items ?? [])
+      } catch {
+        if (active) setRemoteScripts([])
+      } finally {
+        if (active) setSearchLoading(false)
+      }
+    }, 250)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [searchTerm])
 
   const loadRecommendations = useCallback(async () => {
     try {
