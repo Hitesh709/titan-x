@@ -233,3 +233,77 @@ async def compare_sma_strategies(request: StrategyCompareRequest):
         "best_by_net_return": results[0],
         "disclaimer": "Parameter search is exploratory, not a forecast. Repeatedly optimizing on the same historical period can overfit. Validate selected parameters on a separate out-of-sample period. Each combination currently requests provider history independently.",
     }
+
+
+class PortfolioBacktestRequest(BaseModel):
+    exchange: Literal["nse", "bse"] = "nse"
+    symbols: list[str] = Field(min_length=2, max_length=10)
+    start: date
+    end: date
+    fast_sma: int = Field(default=20, ge=2, le=200)
+    slow_sma: int = Field(default=50, ge=3, le=300)
+    initial_capital: float = Field(default=100000, gt=0, le=1000000000)
+    fee_bps: float = Field(default=10, ge=0, le=500)
+
+
+@router.post("/backtest/portfolio")
+async def portfolio_backtest(request: PortfolioBacktestRequest):
+    """Equal-weight buy-and-hold portfolio using aligned daily closes."""
+    if request.fast_sma >= request.slow_sma:
+        raise HTTPException(status_code=422, detail="fast_sma must be lower than slow_sma")
+    symbols = list(dict.fromkeys(s.strip().upper() for s in request.symbols if s.strip()))
+    if len(symbols) < 2:
+        raise HTTPException(status_code=422, detail="Provide at least two distinct non-empty symbols")
+    price_map = {}
+    for symbol in symbols:
+        try:
+            rows = await get_ohlcv(request.exchange, symbol, request.start, request.end)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"{symbol}: {exc}") from exc
+        except TejHQError as exc:
+            raise HTTPException(status_code=502, detail=f"{symbol}: {exc}") from exc
+        prices = {}
+        for row in rows:
+            try:
+                day, close = str(row["date"]), float(row["close"])
+                if close > 0:
+                    prices[day] = close
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not prices:
+            raise HTTPException(status_code=422, detail=f"No valid history for {symbol}")
+        price_map[symbol] = prices
+    dates = sorted(set.intersection(*(set(v) for v in price_map.values())))
+    if len(dates) < request.slow_sma + 2:
+        raise HTTPException(status_code=422, detail=f"Need at least {request.slow_sma + 2} common daily rows")
+    weight = 1 / len(symbols)
+    fee_rate = request.fee_bps / 10000
+    initial_net = request.initial_capital * (1 - fee_rate)
+    shares = {s: initial_net * weight / price_map[s][dates[0]] for s in symbols}
+    curve = [{"date": day, "equity": round(sum(shares[s]*price_map[s][day] for s in symbols), 2)} for day in dates]
+    vals = [p["equity"] for p in curve]
+    returns = [vals[i]/vals[i-1]-1 for i in range(1,len(vals)) if vals[i-1]>0]
+    mean = sum(returns)/len(returns) if returns else 0.0
+    variance = sum((x-mean)**2 for x in returns)/(len(returns)-1) if len(returns)>1 else 0.0
+    vol = variance**0.5
+    peak, dd = request.initial_capital, 0.0
+    for value in vals:
+        peak=max(peak,value)
+        if peak: dd=max(dd,(peak-value)/peak)
+    final=vals[-1]
+    elapsed=max((date.fromisoformat(dates[-1])-date.fromisoformat(dates[0])).days,1)
+    years=elapsed/365.25
+    cagr=((final/request.initial_capital)**(1/years)-1)*100 if final>0 else -100.0
+    return {"provider":"TejHQ / Tej Bazaar","strategy":"Equal-weight buy-and-hold",
+        "exchange":request.exchange.upper(),"symbols":symbols,
+        "period":{"from":dates[0],"to":dates[-1]},
+        "metrics":{"initial_capital":round(request.initial_capital,2),"final_equity":round(final,2),
+            "net_return_pct":round((final/request.initial_capital-1)*100,2),"cagr_pct":round(cagr,2),
+            "max_drawdown_pct":round(dd*100,2),
+            "annualized_sharpe_ratio":round(mean/vol*(252**0.5),3) if vol else 0.0,
+            "annualized_volatility_pct":round(vol*(252**0.5)*100,2),"equal_weight_pct":round(weight*100,2),
+            "initial_entry_fee_bps":request.fee_bps},
+        "allocations":[{"symbol":s,"weight_pct":round(weight*100,2),"shares":round(shares[s],6),
+            "start_close":price_map[s][dates[0]],"end_close":price_map[s][dates[-1]]} for s in symbols],
+        "equity_curve":curve,
+        "disclaimer":"Equal-weight buy-and-hold simulation, not live portfolio management. Uses only common dates, fractional shares and one initial entry fee; excludes taxes, slippage, dividends unless reflected in provider adjusted prices, and ongoing rebalancing. Not investment advice."}
