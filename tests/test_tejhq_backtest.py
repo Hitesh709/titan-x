@@ -147,3 +147,40 @@ async def test_advanced_metrics_include_benchmark_and_risk_statistics(monkeypatc
     assert "benchmark_buy_hold_return_pct" in metrics
     assert "strategy_vs_benchmark_pct" in metrics
     assert metrics["benchmark_buy_hold_final_equity"] == 1900
+
+
+@pytest.mark.asyncio
+async def test_compare_sma_ranks_valid_combinations_and_rejects_empty_grid(monkeypatch):
+    async def fake_backtest(request):
+        return {"metrics": {"net_return_pct": float(request.fast_sma),
+                           "final_equity": 100000 + request.fast_sma,
+                           "max_drawdown_pct": 2.0}}
+    monkeypatch.setattr(history, "sma_crossover_backtest", fake_backtest)
+    request = history.StrategyCompareRequest(
+        symbol="TEST", start=date(2025, 1, 1), end=date(2025, 2, 1),
+        fast_periods=[5, 10], slow_periods=[20, 30],
+    )
+    result = await history.compare_sma_strategies(request)
+    assert result["combinations_tested"] == 4
+    assert result["ranking"][0]["net_return_pct"] >= result["ranking"][-1]["net_return_pct"]
+    assert result["best_by_net_return"]["fast_sma"] == 10
+
+    invalid = history.StrategyCompareRequest(
+        symbol="TEST", start=date(2025, 1, 1), end=date(2025, 2, 1),
+        fast_periods=[20], slow_periods=[10],
+    )
+    with pytest.raises(HTTPException) as exc:
+        await history.compare_sma_strategies(invalid)
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_compare_sma_limits_parameter_grid(monkeypatch):
+    request = history.StrategyCompareRequest(
+        symbol="TEST", start=date(2025, 1, 1), end=date(2025, 2, 1),
+        fast_periods=[2, 3, 4, 5], slow_periods=[10, 20, 30, 40],
+    )
+    with pytest.raises(HTTPException) as exc:
+        await history.compare_sma_strategies(request)
+    assert exc.value.status_code == 422
+    assert "Maximum 12" in exc.value.detail
