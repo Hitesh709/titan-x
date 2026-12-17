@@ -1,0 +1,133 @@
+"""Historical market-data and deterministic SMA backtest API."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from titan_x.services.tejhq_market_data import TejHQError, get_ohlcv
+
+router = APIRouter(prefix="/market-history", tags=["TejHQ Historical Data"])
+
+
+@router.get("/ohlcv/{exchange}/{symbol}")
+async def historical_ohlcv(
+    exchange: Literal["nse", "bse"],
+    symbol: str,
+    start: date = Query(alias="from"),
+    end: date = Query(alias="to"),
+):
+    """Fetch daily TejHQ historical OHLCV for charting and research."""
+    try:
+        rows = await get_ohlcv(exchange, symbol, start, end)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except TejHQError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"provider": "TejHQ / Tej Bazaar", "exchange": exchange.upper(),
+            "symbol": symbol.upper(), "data": rows, "count": len(rows)}
+
+
+class BacktestRequest(BaseModel):
+    exchange: Literal["nse", "bse"] = "nse"
+    symbol: str = Field(min_length=1, max_length=30)
+    start: date
+    end: date
+    fast_sma: int = Field(default=20, ge=2, le=200)
+    slow_sma: int = Field(default=50, ge=3, le=300)
+    initial_capital: float = Field(default=100000, gt=0, le=1000000000)
+    fee_bps: float = Field(default=10, ge=0, le=500, description="One-way all-in fee in basis points")
+
+
+@router.post("/backtest/sma-crossover")
+async def sma_crossover_backtest(request: BacktestRequest):
+    """Long-only daily close SMA crossover; signal applies next close to avoid look-ahead."""
+    if request.fast_sma >= request.slow_sma:
+        raise HTTPException(status_code=422, detail="fast_sma must be lower than slow_sma")
+    try:
+        rows = await get_ohlcv(request.exchange, request.symbol, request.start, request.end)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except TejHQError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    clean = []
+    for row in rows:
+        try:
+            close = float(row["close"])
+            day = str(row["date"])
+            if close > 0:
+                clean.append({"date": day, "close": close})
+        except (KeyError, TypeError, ValueError):
+            continue
+    clean.sort(key=lambda item: item["date"])
+    if len(clean) < request.slow_sma + 2:
+        raise HTTPException(status_code=422, detail=f"Need at least {request.slow_sma + 2} valid daily rows")
+
+    closes = [row["close"] for row in clean]
+    cash = request.initial_capital
+    shares = 0.0
+    position = False
+    equity_curve = []
+    trades = []
+    fee_rate = request.fee_bps / 10000.0
+    prev_signal = False
+
+    for i, row in enumerate(clean):
+        if i >= request.slow_sma - 1:
+            fast = sum(closes[i-request.fast_sma+1:i+1]) / request.fast_sma
+            slow = sum(closes[i-request.slow_sma+1:i+1]) / request.slow_sma
+            signal = fast > slow
+        else:
+            signal = False
+
+        # Use yesterday's completed signal at today's close to avoid look-ahead.
+        if i > 0 and prev_signal and not position:
+            price = row["close"]
+            shares = cash / (price * (1 + fee_rate))
+            cost = shares * price
+            fee = cost * fee_rate
+            cash -= cost + fee
+            position = True
+            trades.append({"date": row["date"], "side": "BUY", "price": price, "shares": shares, "fee": fee})
+        elif i > 0 and not prev_signal and position:
+            price = row["close"]
+            proceeds = shares * price
+            fee = proceeds * fee_rate
+            cash += proceeds - fee
+            trades.append({"date": row["date"], "side": "SELL", "price": price, "shares": shares, "fee": fee})
+            shares = 0.0
+            position = False
+
+        equity_curve.append({"date": row["date"], "equity": round(cash + shares * row["close"], 2)})
+        prev_signal = signal
+
+    last = clean[-1]
+    final_equity = cash + shares * last["close"]
+    if position:
+        trades.append({"date": last["date"], "side": "OPEN_POSITION_MARKED_TO_MARKET",
+                       "price": last["close"], "shares": shares, "fee": 0.0})
+    peak = request.initial_capital
+    max_drawdown = 0.0
+    for point in equity_curve:
+        peak = max(peak, point["equity"])
+        if peak:
+            max_drawdown = max(max_drawdown, (peak - point["equity"]) / peak)
+
+    return {
+        "provider": "TejHQ / Tej Bazaar", "strategy": "Long-only SMA crossover",
+        "exchange": request.exchange.upper(), "symbol": request.symbol.upper(),
+        "period": {"from": clean[0]["date"], "to": clean[-1]["date"]},
+        "parameters": {"fast_sma": request.fast_sma, "slow_sma": request.slow_sma,
+                      "initial_capital": request.initial_capital, "fee_bps_one_way": request.fee_bps},
+        "metrics": {"initial_capital": round(request.initial_capital, 2),
+                    "final_equity": round(final_equity, 2),
+                    "net_return_pct": round((final_equity / request.initial_capital - 1) * 100, 2),
+                    "max_drawdown_pct": round(max_drawdown * 100, 2),
+                    "closed_trades": sum(1 for t in trades if t["side"] == "SELL"),
+                    "open_position": position},
+        "equity_curve": equity_curve, "trades": trades,
+        "disclaimer": "Research simulation only; daily close signals, next-close execution, fees modeled as one-way bps. No live orders or investment advice.",
+    }
