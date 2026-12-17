@@ -184,3 +184,34 @@ async def test_compare_sma_limits_parameter_grid(monkeypatch):
         await history.compare_sma_strategies(request)
     assert exc.value.status_code == 422
     assert "Maximum 12" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_portfolio_backtest_equal_weight_and_common_date_alignment(monkeypatch):
+    prices = {
+        "AAA": sample_rows([10, 11, 12, 13, 14, 15, 16, 17]),
+        "BBB": sample_rows([20, 22, 24, 26, 28, 30, 32, 34]),
+    }
+    async def fake_get_ohlcv(exchange, symbol, start, end):
+        return prices[symbol]
+    monkeypatch.setattr(history, "get_ohlcv", fake_get_ohlcv)
+    request = history.PortfolioBacktestRequest(
+        symbols=["AAA", "BBB"], start=date(2025,1,1), end=date(2025,1,8),
+        initial_capital=1000, fee_bps=0, slow_sma=3,
+    )
+    result = await history.portfolio_backtest(request)
+    assert result["symbols"] == ["AAA", "BBB"]
+    assert result["metrics"]["equal_weight_pct"] == 50
+    assert result["metrics"]["final_equity"] == 1700
+    assert len(result["equity_curve"]) == 8
+    assert all(a["weight_pct"] == 50 for a in result["allocations"])
+
+
+@pytest.mark.asyncio
+async def test_portfolio_backtest_requires_distinct_symbols(monkeypatch):
+    request = history.PortfolioBacktestRequest(
+        symbols=["AAA", "AAA"], start=date(2025,1,1), end=date(2025,1,8),
+    )
+    with pytest.raises(HTTPException) as exc:
+        await history.portfolio_backtest(request)
+    assert exc.value.status_code == 422
