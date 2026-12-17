@@ -115,3 +115,35 @@ async def test_backtest_skips_invalid_close_rows_and_sorts_dates(monkeypatch):
     dates = [point["date"] for point in result["equity_curve"]]
     assert dates == sorted(dates)
     assert len(dates) == 5
+
+
+@pytest.mark.asyncio
+async def test_advanced_metrics_include_benchmark_and_risk_statistics(monkeypatch):
+    rows = sample_rows([10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+
+    async def fake_get_ohlcv(exchange, symbol, start, end):
+        return rows
+
+    monkeypatch.setattr(history, "get_ohlcv", fake_get_ohlcv)
+    request = history.BacktestRequest(
+        symbol="TEST",
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 10),
+        fast_sma=2,
+        slow_sma=3,
+        initial_capital=1000,
+        fee_bps=0,
+    )
+
+    result = await history.sma_crossover_backtest(request)
+    metrics = result["metrics"]
+
+    assert "cagr_pct" in metrics
+    assert "annualized_sharpe_ratio" in metrics
+    assert "daily_volatility_pct" in metrics
+    assert "win_rate_pct" in metrics
+    assert "profit_factor" in metrics
+    assert "benchmark_buy_hold_final_equity" in metrics
+    assert "benchmark_buy_hold_return_pct" in metrics
+    assert "strategy_vs_benchmark_pct" in metrics
+    assert metrics["benchmark_buy_hold_final_equity"] == 1900
