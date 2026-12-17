@@ -181,3 +181,55 @@ async def sma_crossover_backtest(request: BacktestRequest):
         "equity_curve": equity_curve, "trades": trades,
         "disclaimer": "Research simulation only; daily close signals, next-close execution, fees modeled as one-way bps. No live orders or investment advice.",
     }
+
+
+class StrategyCompareRequest(BaseModel):
+    """Bounded SMA parameter comparison; limits provider calls and runtime."""
+    exchange: Literal["nse", "bse"] = "nse"
+    symbol: str = Field(min_length=1, max_length=30)
+    start: date
+    end: date
+    initial_capital: float = Field(default=100000, gt=0, le=1000000000)
+    fee_bps: float = Field(default=10, ge=0, le=500)
+    fast_periods: list[int] = Field(default=[10, 20], min_length=1, max_length=4)
+    slow_periods: list[int] = Field(default=[30, 50], min_length=1, max_length=4)
+
+
+@router.post("/backtest/compare-sma")
+async def compare_sma_strategies(request: StrategyCompareRequest):
+    """Compare a bounded grid of SMA pairs on the same requested ticker and period."""
+    pairs = sorted({
+        (fast, slow)
+        for fast in request.fast_periods
+        for slow in request.slow_periods
+        if 2 <= fast < slow <= 300
+    })
+    if not pairs:
+        raise HTTPException(status_code=422, detail="Provide valid SMA pairs where 2 <= fast < slow <= 300")
+    if len(pairs) > 12:
+        raise HTTPException(status_code=422, detail="Maximum 12 SMA combinations per comparison")
+
+    results = []
+    for fast, slow in pairs:
+        bt_request = BacktestRequest(
+            exchange=request.exchange, symbol=request.symbol,
+            start=request.start, end=request.end,
+            fast_sma=fast, slow_sma=slow,
+            initial_capital=request.initial_capital, fee_bps=request.fee_bps,
+        )
+        result = await sma_crossover_backtest(bt_request)
+        results.append({
+            "fast_sma": fast, "slow_sma": slow,
+            **result["metrics"],
+        })
+    results.sort(key=lambda row: row["net_return_pct"], reverse=True)
+    return {
+        "provider": "TejHQ / Tej Bazaar",
+        "exchange": request.exchange.upper(),
+        "symbol": request.symbol.upper(),
+        "period": {"from": request.start.isoformat(), "to": request.end.isoformat()},
+        "combinations_tested": len(results),
+        "ranking": results,
+        "best_by_net_return": results[0],
+        "disclaimer": "Parameter search is exploratory, not a forecast. Repeatedly optimizing on the same historical period can overfit. Validate selected parameters on a separate out-of-sample period. Each combination currently requests provider history independently.",
+    }
