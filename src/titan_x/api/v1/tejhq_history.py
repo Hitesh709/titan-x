@@ -116,6 +116,47 @@ async def sma_crossover_backtest(request: BacktestRequest):
         if peak:
             max_drawdown = max(max_drawdown, (peak - point["equity"]) / peak)
 
+    # Calculate risk/performance statistics from the daily marked-to-market curve.
+    curve_values = [float(point["equity"]) for point in equity_curve]
+    daily_returns = [
+        (curve_values[index] / curve_values[index - 1]) - 1
+        for index in range(1, len(curve_values))
+        if curve_values[index - 1] > 0
+    ]
+    mean_daily = sum(daily_returns) / len(daily_returns) if daily_returns else 0.0
+    variance = (
+        sum((value - mean_daily) ** 2 for value in daily_returns) / (len(daily_returns) - 1)
+        if len(daily_returns) > 1 else 0.0
+    )
+    daily_volatility = variance ** 0.5
+    sharpe_ratio = (mean_daily / daily_volatility * (252 ** 0.5)) if daily_volatility else 0.0
+
+    elapsed_days = max(
+        (date.fromisoformat(clean[-1]["date"]) - date.fromisoformat(clean[0]["date"])).days,
+        1,
+    )
+    years = elapsed_days / 365.25
+    cagr_pct = ((final_equity / request.initial_capital) ** (1 / years) - 1) * 100 if final_equity > 0 else -100.0
+
+    # Buy-and-hold benchmark: invest initial capital at the first close and mark at last close.
+    benchmark_equity = request.initial_capital * (last["close"] / clean[0]["close"])
+    benchmark_return_pct = (benchmark_equity / request.initial_capital - 1) * 100
+
+    realized_trade_returns = []
+    buy_cost = None
+    for trade in trades:
+        if trade["side"] == "BUY":
+            buy_cost = trade["price"] * trade["shares"] + trade["fee"]
+        elif trade["side"] == "SELL" and buy_cost is not None:
+            sell_value = trade["price"] * trade["shares"] - trade["fee"]
+            realized_trade_returns.append((sell_value / buy_cost) - 1 if buy_cost else 0.0)
+            buy_cost = None
+    winners = [value for value in realized_trade_returns if value > 0]
+    losers = [value for value in realized_trade_returns if value < 0]
+    gross_profit = sum(winners)
+    gross_loss = abs(sum(losers))
+    profit_factor = gross_profit / gross_loss if gross_loss > 0 else (None if gross_profit == 0 else "infinity")
+
     return {
         "provider": "TejHQ / Tej Bazaar", "strategy": "Long-only SMA crossover",
         "exchange": request.exchange.upper(), "symbol": request.symbol.upper(),
@@ -127,7 +168,16 @@ async def sma_crossover_backtest(request: BacktestRequest):
                     "net_return_pct": round((final_equity / request.initial_capital - 1) * 100, 2),
                     "max_drawdown_pct": round(max_drawdown * 100, 2),
                     "closed_trades": sum(1 for t in trades if t["side"] == "SELL"),
-                    "open_position": position},
+                    "open_position": position,
+                    "cagr_pct": round(cagr_pct, 2),
+                    "annualized_sharpe_ratio": round(sharpe_ratio, 3),
+                    "daily_volatility_pct": round(daily_volatility * (252 ** 0.5) * 100, 2),
+                    "win_rate_pct": round((len(winners) / len(realized_trade_returns) * 100), 2) if realized_trade_returns else 0.0,
+                    "profit_factor": round(profit_factor, 3) if isinstance(profit_factor, float) else profit_factor,
+                    "benchmark_buy_hold_final_equity": round(benchmark_equity, 2),
+                    "benchmark_buy_hold_return_pct": round(benchmark_return_pct, 2),
+                    "strategy_vs_benchmark_pct": round((final_equity / request.initial_capital - 1) * 100 - benchmark_return_pct, 2),
+                    "completed_round_trips": len(realized_trade_returns)},
         "equity_curve": equity_curve, "trades": trades,
         "disclaimer": "Research simulation only; daily close signals, next-close execution, fees modeled as one-way bps. No live orders or investment advice.",
     }
