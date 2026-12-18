@@ -71,10 +71,13 @@ async def _fetch_candles(
 ) -> list[MarketDataPoint]:
     """Fetch intraday candles from Yahoo via the provider."""
     provider = await _get_provider(None)  # provider does not need a session for candles
-    points = await provider.get_historical_prices(
-        symbol, interval=interval, start=start, end=end, synthetic_ok=False
-    )
-    return points
+    try:
+        return await provider.get_historical_prices(
+            symbol, interval=interval, start=start, end=end, synthetic_ok=False
+        )
+    finally:
+        # Each request creates an AsyncClient; always release its connection pool.
+        await provider.close()
 
 
 # ---------------------------------------------------------------------------
