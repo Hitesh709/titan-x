@@ -70,6 +70,8 @@ jobs:
           pytest tests/unit -v --tb=short -x 2>&1 | tee unit-test.log
           status=${PIPESTATUS[0]}
           exit $status
+      - name: Run TejHQ Phase 1–15 regression tests
+        run: pytest tests/test_tejhq_backtest.py tests/test_tejhq_multi_asset.py tests/test_tejhq_multi_strategy.py tests/test_tejhq_portfolio_risk.py tests/test_tejhq_risk_controls.py tests/test_tejhq_portfolio_stress.py -v --tb=short
       - name: Upload unit test log
         if: always()
         uses: actions/upload-artifact@v4
