@@ -83,10 +83,33 @@ jobs:
         id: integration
         continue-on-error: true
         run: pytest tests/integration -v --tb=short
+      - name: Start API for smoke tests
+        id: smoke_server
+        env:
+          ENVIRONMENT: test
+          DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+          REDIS_URL: "redis://localhost:6379/0"
+          API_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          JWT_SECRET_KEY: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          TRUSTED_HOSTS: "localhost,127.0.0.1"
+          DOCS_ENABLED: "false"
+        run: |
+          nohup uvicorn titan_x.main:app --host 127.0.0.1 --port 8000 > smoke-api.log 2>&1 &
+          echo $! > smoke-api.pid
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8000/health/live; then exit 0; fi
+            sleep 2
+          done
+          cat smoke-api.log
+          exit 1
       - name: Run smoke tests
         id: smoke
         continue-on-error: true
-        run: pytest tests/smoke -v --tb=short
+        run: pytest tests/smoke -v --tb=short --base-url=http://127.0.0.1:8000 --api-key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - name: Stop smoke API
+        if: always()
+        run: |
+          if [[ -f smoke-api.pid ]]; then kill "$(cat smoke-api.pid)" || true; fi
       - name: Fail CI if any test suite failed
         if: always()
         run: |
