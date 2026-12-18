@@ -65,12 +65,12 @@ jobs:
         run: |
           python -c 'from titan_x.main import app; assert len(app.routes) > 0; print(f"STARTUP OK: {len(app.routes)} routes registered")'
       - name: Run unit tests
-        run: |
-          set +e
-          pytest tests/unit -v --tb=short -x 2>&1 | tee unit-test.log
-          status=${PIPESTATUS[0]}
-          exit $status
+        id: unit
+        continue-on-error: true
+        run: pytest tests/unit -v --tb=short 2>&1 | tee unit-test.log
       - name: Run TejHQ Phase 1–15 regression tests
+        id: tejhq
+        continue-on-error: true
         run: pytest tests/test_tejhq_backtest.py tests/test_tejhq_multi_asset.py tests/test_tejhq_multi_strategy.py tests/test_tejhq_portfolio_risk.py tests/test_tejhq_risk_controls.py tests/test_tejhq_portfolio_stress.py -v --tb=short
       - name: Upload unit test log
         if: always()
@@ -80,9 +80,20 @@ jobs:
           path: unit-test.log
           if-no-files-found: ignore
       - name: Run integration tests
-        run: pytest tests/integration -v --tb=short -x
+        id: integration
+        continue-on-error: true
+        run: pytest tests/integration -v --tb=short
       - name: Run smoke tests
-        run: pytest tests/smoke -v --tb=short -x
+        id: smoke
+        continue-on-error: true
+        run: pytest tests/smoke -v --tb=short
+      - name: Fail CI if any test suite failed
+        if: always()
+        run: |
+          if [[ "${{ steps.unit.outcome }}" == "failure" || "${{ steps.tejhq.outcome }}" == "failure" || "${{ steps.integration.outcome }}" == "failure" || "${{ steps.smoke.outcome }}" == "failure" ]]; then
+            echo "One or more test suites failed. Review the individual suite logs above."
+            exit 1
+          fi
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         with:
