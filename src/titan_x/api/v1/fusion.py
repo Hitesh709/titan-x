@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import html
 
+import httpx
+
 from datetime import date, datetime, timedelta, timezone as tz_mod
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -159,25 +161,38 @@ async def fusion_chart(
     # Map the friendly ``period`` string to start / end dates for Yahoo.
     # Simple heuristics – production would use a proper calendar.
     today = datetime.now(tz_mod.utc).date()
-    period_map = {
-        "1d": (today - timedelta(days=1), today),
-        "5d": (today - timedelta(days=5), today),
-        "1mo": (today - timedelta(days=30), today),
-        "3mo": (today - timedelta(days=90), today),
-        "6mo": (today - timedelta(days=180), today),
-        "1y": (today - timedelta(days=365), today),
-        "5y": (today - timedelta(days=365 * 5), today),
-        "max": (today - timedelta(days=365 * 10), today),
+    period_days = {
+        "1d": 1,
+        "5d": 5,
+        "1mo": 30,
+        "3mo": 90,
+        "6mo": 180,
+        "1y": 365,
+        "5y": 365 * 5,
+        "max": 365 * 10,
     }
-    rng = period_map.get(period, (today - timedelta(days=30), today))
-    start_date, end_date = rng
+    # Yahoo's period2 is exclusive. Add one day so today's session isn't
+    # accidentally omitted when the requested end date is today.
+    start_date = today - timedelta(days=period_days.get(period, 30))
+    end_date = today + timedelta(days=1)
 
-    points = await _fetch_candles(sym, interval=interval, start=start_date, end=end_date)
-
-    if not points or len(points) < 60:
+    try:
+        points = await _fetch_candles(sym, interval=interval, start=start_date, end=end_date)
+    except (httpx.HTTPError, ValueError, RuntimeError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient candle data for {symbol}",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Market data provider failed for {symbol}: {type(exc).__name__}",
+        ) from exc
+
+    if not points:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"No market candles returned for {symbol} ({interval}, {period})",
+        )
+    if len(points) < 60:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Insufficient candle data for {symbol}: received {len(points)} bars; chart requires 60 or more",
         )
 
     # ------------------------------------------------------------------
