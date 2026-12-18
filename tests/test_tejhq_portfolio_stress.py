@@ -65,3 +65,43 @@ async def test_stress_endpoint_uses_common_dates(monkeypatch):
     result = await stress.portfolio_stress_alerts(req)
     assert result["period"]["from"] == "2025-01-02"
     assert len(result["historical_equity_curve"]) == 4
+
+
+@pytest.mark.asyncio
+async def test_stress_endpoint_rejects_unknown_symbols_and_nonfinite_weights(monkeypatch):
+    async def fake_get(exchange, symbol, start, end):
+        return rows([10, 11, 12])
+    monkeypatch.setattr(stress, "get_ohlcv", fake_get)
+    unknown = stress.StressRequest(symbols=["AAA"], start=date(2025, 1, 1), end=date(2025, 1, 3),
+                                  weights_pct={"BBB": 100})
+    with pytest.raises(HTTPException) as exc:
+        await stress.portfolio_stress_alerts(unknown)
+    assert exc.value.status_code == 422
+    invalid = unknown.model_copy(update={"weights_pct": {"AAA": float("nan")}})
+    with pytest.raises(HTTPException) as exc:
+        await stress.portfolio_stress_alerts(invalid)
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_stress_endpoint_rejects_nonfinite_or_extreme_shocks(monkeypatch):
+    async def fake_get(exchange, symbol, start, end):
+        return rows([10, 11, 12])
+    monkeypatch.setattr(stress, "get_ohlcv", fake_get)
+    req = stress.StressRequest(symbols=["AAA"], start=date(2025, 1, 1), end=date(2025, 1, 3),
+                               stress_shocks_pct=[float("nan")])
+    with pytest.raises(HTTPException) as exc:
+        await stress.portfolio_stress_alerts(req)
+    assert exc.value.status_code == 422
+    req = req.model_copy(update={"stress_shocks_pct": [-100]})
+    with pytest.raises(HTTPException) as exc:
+        await stress.portfolio_stress_alerts(req)
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_stress_endpoint_rejects_reversed_dates():
+    req = stress.StressRequest(symbols=["AAA"], start=date(2025, 1, 5), end=date(2025, 1, 1))
+    with pytest.raises(HTTPException) as exc:
+        await stress.portfolio_stress_alerts(req)
+    assert exc.value.status_code == 422
