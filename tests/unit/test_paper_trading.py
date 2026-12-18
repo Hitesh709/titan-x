@@ -571,7 +571,10 @@ class TestLiveQuoteFallback:
         assert order.status == "filled"
         assert order.filled_quantity == 10
         portfolio = await svc.get_portfolio(user.id)
-        assert any(p["symbol"] == "RELIANCE" and p["quantity"] == 10 and p["average_price"] == 1500.0 for p in portfolio)
+        position = next((p for p in portfolio if p["symbol"] == "RELIANCE"), None)
+        assert position is not None, f"Live-quote market order did not create a RELIANCE position: {portfolio!r}"
+        assert position["quantity"] == 10
+        assert position["average_price"] == pytest.approx(1500.0)
 
     async def test_market_order_rejects_fabricated_fallback_quote(
         self, session, user, monkeypatch,
