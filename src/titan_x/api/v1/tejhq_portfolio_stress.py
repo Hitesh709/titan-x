@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+from math import isfinite
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -27,8 +28,12 @@ class StressRequest(BaseModel):
 
 @router.post("/portfolio/stress-alerts")
 async def portfolio_stress_alerts(request: StressRequest):
+    if request.start > request.end:
+        raise HTTPException(status_code=422, detail="start date must be on or before end date")
     if request.alert_drawdown_pct >= request.critical_drawdown_pct:
         raise HTTPException(status_code=422, detail="alert_drawdown_pct must be below critical_drawdown_pct")
+    if any(not isfinite(shock) or shock >= 0 or shock <= -100 for shock in request.stress_shocks_pct):
+        raise HTTPException(status_code=422, detail="Stress shocks must be finite negative percentages greater than -100")
     symbols = list(dict.fromkeys(s.strip().upper() for s in request.symbols if s.strip()))
     if not symbols:
         raise HTTPException(status_code=422, detail="Provide at least one symbol")
@@ -55,9 +60,13 @@ async def portfolio_stress_alerts(request: StressRequest):
     if len(dates) < 2:
         raise HTTPException(status_code=422, detail="Need at least two common daily rows")
     if request.weights_pct:
-        normalized = {s: float(request.weights_pct.get(s, 0)) for s in symbols}
-        if any(w < 0 for w in normalized.values()) or sum(normalized.values()) <= 0:
-            raise HTTPException(status_code=422, detail="Weights must be non-negative with a positive total")
+        supplied = {key.strip().upper(): value for key, value in request.weights_pct.items()}
+        unknown = sorted(set(supplied) - set(symbols))
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Weights supplied for symbols outside portfolio: {unknown}")
+        normalized = {s: float(supplied.get(s, 0)) for s in symbols}
+        if any(not isfinite(w) or w < 0 for w in normalized.values()) or sum(normalized.values()) <= 0:
+            raise HTTPException(status_code=422, detail="Weights must be finite, non-negative and have a positive total")
         total = sum(normalized.values())
         weights = {s: normalized[s] / total for s in symbols}
     else:
@@ -68,6 +77,8 @@ async def portfolio_stress_alerts(request: StressRequest):
     peak, previous = request.initial_capital, request.initial_capital
     for day in dates:
         equity = sum(units[s] * prices[s][day] for s in symbols)
+        if not isfinite(equity) or equity <= 0:
+            raise HTTPException(status_code=422, detail="Portfolio equity became invalid or non-positive")
         daily_return = equity / previous - 1 if previous else 0
         peak = max(peak, equity)
         dd = (peak - equity) / peak if peak else 0
