@@ -18,13 +18,6 @@ const sidebarItems = [
   { icon: Star, label: "Watchlists", href: "/dashboard/watchlists" }, { icon: Bell, label: "Alerts", href: "/dashboard/alerts" },
   { icon: Crown, label: "Premium", href: "/dashboard/subscription" }, { icon: Settings, label: "Settings", href: "/dashboard/settings" },
   { icon: Layers, label: "Market Hub", href: "/market-select" },
-  { icon: TestTube, label: "TejHQ Historical Data", href: "/dashboard/tej-history" },
-  { icon: BarChart3, label: "TejHQ Analysis", href: "/dashboard/tej-analysis" },
-  { icon: Target, label: "SMA Optimization", href: "/dashboard/tej-strategy-optimization" },
-  { icon: Activity, label: "Multi-Asset Rotation", href: "/dashboard/tej-multi-asset" },
-  { icon: Layers, label: "Portfolio Risk Allocation", href: "/dashboard/tej-portfolio-risk" },
-  { icon: Briefcase, label: "Multi-Strategy Portfolio", href: "/dashboard/tej-multi-strategy" },
-  { icon: Activity, label: "Stress & Risk Alerts", href: "/dashboard/tej-portfolio-stress" },
 ]
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
