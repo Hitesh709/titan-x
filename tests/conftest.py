@@ -30,6 +30,11 @@ from titan_x.models.user import User
 pytest_plugins = ("pytest_asyncio",)
 
 
+def pytest_addoption(parser):
+    parser.addoption("--base-url", default=os.getenv("SMOKE_BASE_URL", "http://localhost:8000"))
+    parser.addoption("--api-key", default=os.getenv("SMOKE_API_KEY", ""))
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
