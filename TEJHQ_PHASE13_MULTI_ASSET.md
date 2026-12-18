@@ -23,3 +23,10 @@ Regression tests added in `tests/test_tejhq_multi_asset.py` for basic result sha
 
 ## Limitations
 Daily EOD research simulation only. No real-time execution, taxes, slippage, dividend modeling beyond adjusted prices, liquidity/impact or fill/gap simulation. A historical universe can introduce survivorship bias. Strategy selection and rebalance choices may overfit; results are not forecasts or investment advice. Tests, frontend build, live data and deployment still require execution/verification.
+
+
+## Router registration
+The API v1 registry auto-discovers module files, so this new router is picked up without a manual registry entry.
+
+## Verification
+Python regression tests, frontend build/typecheck, live TejHQ API and deployment are pending. This phase is code committed, not yet test/deployment certified.
