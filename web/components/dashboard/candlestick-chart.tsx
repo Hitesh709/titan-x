@@ -221,7 +221,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
       "/market-history/ohlcv/nse/" + encodeURIComponent(symbol) + "?from=" + from + "&to=" + to
     ).then(response => {
       if (!active) return
-      const candles = (response.data ?? []).map(row => ({ time: row.date, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume ?? 0) })).filter(row => row.time && [row.open,row.high,row.low,row.close].every(Number.isFinite))
+      const candles = (response.data?.data ?? []).map(row => ({ time: row.date, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume ?? 0) })).filter(row => row.time && [row.open,row.high,row.low,row.close].every(Number.isFinite))
       setChart({ candles, signals: [], supertrend: Array(candles.length).fill(null), indicators: { e9: [], e20: [], e50: [], rsi: [], macd: [], macd_signal: [], macd_hist: [], atr: [], adx: [], volume_sma: 0 } })
       if (!candles.length) setError("TejHQ returned no daily candles for this symbol and period.")
     }).catch(e => { if (active) setError(e instanceof Error ? e.message : "TejHQ daily chart data unavailable") })
