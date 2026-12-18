@@ -27,7 +27,7 @@ class PaperTradingService:
         self._session=session; self._account_repo=BaseRepository(session,PaperAccount); self._order_repo=BaseRepository(session,PaperOrder); self._position_repo=BaseRepository(session,PaperPosition); self._trade_repo=BaseRepository(session,PaperTrade); self._simulated_repo=BaseRepository(session,SimulatedOrder); self._price_service=PriceService(session)
     async def create_account(self,user_id:int,initial_capital:Decimal=Decimal("100000.00"))->PaperAccount:
         existing=await self.get_account(user_id)
-        if existing is not None:return existing
+        if existing is not None:raise PaperTradingError("Account already exists")
         return await self._account_repo.create(user_id=user_id,initial_capital=initial_capital,cash_balance=initial_capital)
     async def get_account(self,user_id:int)->PaperAccount|None:
         return (await self._session.execute(select(PaperAccount).where(PaperAccount.user_id==user_id))).scalar_one_or_none()
