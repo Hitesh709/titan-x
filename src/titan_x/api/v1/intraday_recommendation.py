@@ -156,7 +156,6 @@ def _scan_status_payload(status):
     return {"scanned": last.get("scanned", 0), "universe_size": universe, "progress_pct": round(100 * last.get("scanned", 0) / universe, 1) if universe else 0, "error": status.get("last_error")}
 
 
-@router.get("/recommendations/intraday")
 async def intraday_recommendations(segment: str = Query("equity", pattern=r"^(equity|fno)$"), limit: int = Query(100, ge=1, le=3000), session=Depends(deps.get_session), session_factory=Depends(get_app_session_factory), _: User = Depends(deps.get_current_active_user)):
     if segment == "fno": raise HTTPException(400, "F&O universe is not enabled yet; use equity")
     symbols = await _symbols(session)
@@ -182,7 +181,6 @@ async def intraday_scan_status(session=Depends(deps.get_session), _: User = Depe
     return {"provider": "yahoo", "scan_segments": SCAN_SEGMENTS, "cache_count": len(_intraday_cache), "persistent_cache": True, "technical_threshold": TECHNICAL_THRESHOLD, "interval": "15m", **_cache_state}
 
 
-@router.get("/recommendations/strict")
 async def strict_recommendations(mode: str = Query("delivery", pattern=r"^(delivery|intraday)$"), segment: str = Query("equity", pattern=r"^(equity|fno)$"), limit: int = Query(100, ge=1, le=3000), session=Depends(deps.get_session), session_factory=Depends(get_app_session_factory), _: User = Depends(deps.get_current_active_user)):
     if segment == "fno": raise HTTPException(400, "F&O universe is not enabled yet; use equity")
     if mode == "intraday":
