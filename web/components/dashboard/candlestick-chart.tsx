@@ -286,7 +286,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
       {PERIODS.map(x=><button key={x} onClick={()=>setPeriod(x)} className={`px-2.5 py-1 rounded-md text-[10px] border ${period===x?"bg-white/10 text-white border-white/20":"text-gray-500 border-white/5"}`}>{x.toUpperCase()}</button>)}
     </div>
     <div className="mb-3 rounded-lg border border-cyan-500/15 bg-cyan-500/[0.03] p-2">
-      <div className="flex items-center justify-between gap-2 mb-2"><span className="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">20 Technical Indicators — Live Calculations</span><span className="text-[9px] text-gray-500">Real OHLCV</span></div>
+      <div className="flex items-center justify-between gap-2 mb-2"><span className="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">20 Technical Indicators — Daily EOD Calculations</span><span className="text-[9px] text-gray-500">TejHQ EOD OHLCV · Not intraday/live</span></div>
       <div className="flex flex-wrap gap-1.5">{INDICATORS.map(([key,name])=><button key={key} onClick={()=>setSelected(s=>s.includes(key)?s.filter(x=>x!==key):[...s,key])} className={`px-2 py-1 rounded text-[9px] border ${selected.includes(key)?"bg-titan-500/15 text-cyan-200 border-cyan-500/30":"bg-white/[0.03] text-gray-500 border-white/10"}`}>{name}</button>)}</div>
     </div>
     <div className="rounded-xl border border-white/5 bg-[#070b18] overflow-hidden">
@@ -307,6 +307,6 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
       {INDICATORS.filter(([k])=>selected.includes(k)).slice(0,7).map(([k,n])=><div key={k} className="rounded-lg bg-white/[0.03] border border-white/5 p-2"><div className="text-[9px] text-gray-500">{n}</div><div className="text-xs text-cyan-200 mt-1">Calculated</div></div>)}
       <div className="rounded-lg bg-white/[0.03] border border-white/5 p-2"><div className="text-[9px] text-gray-500">Fusion Signals</div><div className="text-xs text-emerald-300 mt-1">{signals.filter(s=>s.side==="BUY").length} BUY · {signals.filter(s=>s.side==="SELL").length} SELL</div></div>
     </div>
-    <div className="mt-2 flex items-center gap-4 text-[10px] text-gray-500"><span>● BUY / SELL markers from Titan X Fusion engine</span><span className="ml-auto">Real OHLCV + client indicator calculations</span></div>
+    <div className="mt-2 flex items-center gap-4 text-[10px] text-gray-500"><span>Daily EOD candles · Intraday Fusion signals disabled</span><span className="ml-auto">TejHQ daily data + client indicator calculations</span></div>
   </div>
 }
