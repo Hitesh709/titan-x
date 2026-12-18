@@ -106,10 +106,20 @@ class NSEUniverseService:
                 company.updated_at = now
             listing = (await self.session.execute(select(CompanyListing).where(CompanyListing.exchange == "NSE", CompanyListing.symbol == symbol))).scalar_one_or_none()
             if listing is None:
+                # A changed symbol may resolve to an existing company by ISIN.
+                # Reuse its exchange listing to honor the company_id/exchange key.
+                listing = (await self.session.execute(
+                    select(CompanyListing).where(
+                        CompanyListing.company_id == company.id,
+                        CompanyListing.exchange == "NSE",
+                    )
+                )).scalar_one_or_none()
+            if listing is None:
                 self.session.add(CompanyListing(company_id=company.id, exchange="NSE", symbol=symbol, yahoo_symbol=f"{symbol}.NS", is_active=True, created_at=now, updated_at=now))
                 listings_added += 1
             else:
                 listing.company_id = company.id
+                listing.symbol = symbol
                 listing.yahoo_symbol = f"{symbol}.NS"
                 listing.is_active = True
                 listing.updated_at = now
