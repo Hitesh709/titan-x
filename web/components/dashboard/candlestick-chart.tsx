@@ -33,8 +33,9 @@ type ChartData = {
   }
 }
 
-const INTERVALS = ["5m", "15m", "30m"] as const
-const PERIODS = ["1d", "5d", "1mo", "3mo", "6mo", "1y", "5y", "max"] as const
+// TejHQ provides daily EOD bars; intraday intervals need a separate authorized provider.
+const INTERVALS = ["1D"] as const
+const PERIODS = ["1mo", "3mo", "6mo", "1y", "5y", "max"] as const
 
 const INDICATORS = [
   ["bb", "Bollinger Bands"], ["vwap", "VWAP"], ["ema9", "EMA 9"], ["ema20", "EMA 20"], ["ema50", "EMA 50"],
@@ -199,8 +200,8 @@ function fibonacci(c: Candle[]) {
 }
 
 export default function CandlestickChart({ symbol }: { symbol: string }) {
-  const [interval, setInterval] = useState<(typeof INTERVALS)[number]>("5m")
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>("1d")
+  const [interval] = useState<(typeof INTERVALS)[number]>("1D")
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>("1y")
   const [chart, setChart] = useState<ChartData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -210,12 +211,23 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
   useEffect(() => {
     let active = true
     setLoading(true); setError(null)
-    api.get<ChartData>(`/fusion/chart?symbol=${encodeURIComponent(symbol)}&interval=${interval}&period=${period}`)
-      .then(response => { if (active) setChart(response) })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : "Chart data unavailable") })
+    const days: Record<(typeof PERIODS)[number], number> = { "1mo": 30, "3mo": 90, "6mo": 180, "1y": 365, "5y": 1825, "max": 3650 }
+    const end = new Date()
+    const start = new Date(end)
+    start.setDate(start.getDate() - days[period])
+    const from = start.toISOString().slice(0, 10)
+    const to = end.toISOString().slice(0, 10)
+    api.get<{ data: Array<{date: string; open: number; high: number; low: number; close: number; volume?: number}> }>(
+      "/market-history/ohlcv/nse/" + encodeURIComponent(symbol) + "?from=" + from + "&to=" + to
+    ).then(response => {
+      if (!active) return
+      const candles = (response.data ?? []).map(row => ({ time: row.date, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close), volume: Number(row.volume ?? 0) })).filter(row => row.time && [row.open,row.high,row.low,row.close].every(Number.isFinite))
+      setChart({ candles, signals: [], supertrend: Array(candles.length).fill(null), indicators: { e9: [], e20: [], e50: [], rsi: [], macd: [], macd_signal: [], macd_hist: [], atr: [], adx: [], volume_sma: 0 } })
+      if (!candles.length) setError("TejHQ returned no daily candles for this symbol and period.")
+    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "TejHQ daily chart data unavailable") })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [symbol, interval, period])
+  }, [symbol, period])
 
   const data = useMemo(() => (chart?.candles ?? []).slice(-240), [chart])
   const closes = useMemo(() => data.map(x => x.close), [data])
@@ -268,7 +280,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
 
   return <div>
     <div className="flex flex-wrap gap-1.5 mb-3">
-      {INTERVALS.map(x=><button key={x} onClick={()=>{setInterval(x);if(x!=="30m")setPeriod("1d")}} className={`px-3 py-1.5 rounded-md text-[11px] border ${interval===x?"bg-titan-600/25 text-titan-300 border-titan-500/40":"bg-white/5 text-gray-400 border-white/10"}`}>{x.toUpperCase()}</button>)}
+      {INTERVALS.map(x=><button key={x} onClick={()=>{}} className={`px-3 py-1.5 rounded-md text-[11px] border ${interval===x?"bg-titan-600/25 text-titan-300 border-titan-500/40":"bg-white/5 text-gray-400 border-white/10"}`}>{x.toUpperCase()}</button>)}
     </div>
     <div className="flex flex-wrap gap-1.5 mb-3">
       {PERIODS.map(x=><button key={x} onClick={()=>setPeriod(x)} className={`px-2.5 py-1 rounded-md text-[10px] border ${period===x?"bg-white/10 text-white border-white/20":"text-gray-500 border-white/5"}`}>{x.toUpperCase()}</button>)}
