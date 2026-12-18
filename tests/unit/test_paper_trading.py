@@ -554,7 +554,12 @@ class TestLiveQuoteFallback:
     ):
         svc = PaperTradingService(session)
         await svc.create_account(user.id)
-        provider = FakeProvider({"last_price": 1500.0, "source": "yahoo"})
+        # Explicitly exercise live-provider mode; mock mode intentionally rejects external quotes.
+        from types import SimpleNamespace
+        monkeypatch.setattr(
+            "titan_x.services.paper_trading_service.get_settings",
+            lambda: SimpleNamespace(market_data_provider="yahoo"),
+        )
         async def fake_get_quotes(self, symbols):
             return {"quotes": [{"symbol": "RELIANCE", "last_price": 1500.0, "source": "yahoo"}]}
 
