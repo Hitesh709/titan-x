@@ -34,7 +34,7 @@ type ChartData = {
 }
 
 // TejHQ provides daily EOD bars; intraday intervals need a separate authorized provider.
-const INTERVALS = ["1D"] as const
+const INTERVALS = ["1D", "1W", "1M"] as const
 const PERIODS = ["1mo", "3mo", "6mo", "1y", "5y", "max"] as const
 
 const INDICATORS = [
@@ -200,7 +200,9 @@ function fibonacci(c: Candle[]) {
 }
 
 export default function CandlestickChart({ symbol }: { symbol: string }) {
-  const [interval] = useState<(typeof INTERVALS)[number]>("1D")
+  const [interval, setInterval] = useState<(typeof INTERVALS)[number]>("1D")
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState(0)
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>("1y")
   const [chart, setChart] = useState<ChartData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -229,7 +231,9 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
     return () => { active = false }
   }, [symbol, period])
 
-  const data = useMemo(() => (chart?.candles ?? []).slice(-240), [chart])
+  const allData = chart?.candles ?? []
+  const visibleCount = Math.max(20, Math.round(allData.length / zoom))
+  const data = useMemo(() => allData.slice(Math.max(0, allData.length - visibleCount - pan), pan ? allData.length - pan : undefined), [chart, visibleCount, pan])
   const closes = useMemo(() => data.map(x => x.close), [data])
   const bands = useMemo(() => bollinger(closes), [closes])
   const vw = useMemo(() => vwap(data), [data])
@@ -280,7 +284,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
 
   return <div>
     <div className="flex flex-wrap gap-1.5 mb-3">
-      {INTERVALS.map(x=><button key={x} onClick={()=>{}} className={`px-3 py-1.5 rounded-md text-[11px] border ${interval===x?"bg-titan-600/25 text-titan-300 border-titan-500/40":"bg-white/5 text-gray-400 border-white/10"}`}>{x.toUpperCase()}</button>)}
+      {INTERVALS.map(x=><button key={x} onClick={()=>setInterval(x)} className={`px-3 py-1.5 rounded-md text-[11px] border ${interval===x?"bg-titan-600/25 text-titan-300 border-titan-500/40":"bg-white/5 text-gray-400 border-white/10"}`}>{x.toUpperCase()}</button>)}
     </div>
     <div className="flex flex-wrap gap-1.5 mb-3">
       {PERIODS.map(x=><button key={x} onClick={()=>setPeriod(x)} className={`px-2.5 py-1 rounded-md text-[10px] border ${period===x?"bg-white/10 text-white border-white/20":"text-gray-500 border-white/5"}`}>{x.toUpperCase()}</button>)}
@@ -289,7 +293,7 @@ export default function CandlestickChart({ symbol }: { symbol: string }) {
       <div className="flex items-center justify-between gap-2 mb-2"><span className="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">20 Technical Indicators — Daily EOD Calculations</span><span className="text-[9px] text-gray-500">TejHQ EOD OHLCV · Not intraday/live</span></div>
       <div className="flex flex-wrap gap-1.5">{INDICATORS.map(([key,name])=><button key={key} onClick={()=>setSelected(s=>s.includes(key)?s.filter(x=>x!==key):[...s,key])} className={`px-2 py-1 rounded text-[9px] border ${selected.includes(key)?"bg-titan-500/15 text-cyan-200 border-cyan-500/30":"bg-white/[0.03] text-gray-500 border-white/10"}`}>{name}</button>)}</div>
     </div>
-    <div className="rounded-xl border border-white/5 bg-[#070b18] overflow-hidden">
+    <div className="flex flex-wrap gap-2 mb-2"><button onClick={()=>setZoom(z=>Math.min(8,z*1.5))} className="px-3 py-1.5 rounded border border-white/10 text-xs">Zoom +</button><button onClick={()=>setZoom(z=>Math.max(1,z/1.5))} className="px-3 py-1.5 rounded border border-white/10 text-xs">Zoom −</button><button onClick={()=>setPan(p=>Math.min(Math.max(0,allData.length-visibleCount),p+Math.max(5,Math.round(visibleCount*.15))))} className="px-3 py-1.5 rounded border border-white/10 text-xs">Older ←</button><button onClick={()=>setPan(p=>Math.max(0,p-Math.max(5,Math.round(visibleCount*.15))))} className="px-3 py-1.5 rounded border border-white/10 text-xs">Newer →</button><button onClick={()=>{setZoom(1);setPan(0)}} className="px-3 py-1.5 rounded border border-white/10 text-xs">Reset</button></div><div className="rounded-xl border border-white/5 bg-[#070b18] overflow-hidden">
       {loading?<div className="h-[470px] flex items-center justify-center text-sm text-gray-500">Loading real OHLCV candles…</div>:error?<div className="h-[470px] flex items-center justify-center text-sm text-gray-500 px-6 text-center">{error}</div>:!data.length?<div className="h-[470px] flex items-center justify-center text-sm text-gray-500">No real candle data available.</div>:
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[470px]" preserveAspectRatio="none">
