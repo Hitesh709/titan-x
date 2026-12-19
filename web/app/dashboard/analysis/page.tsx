@@ -197,11 +197,11 @@ export default function AnalysisPage() {
     try {
       const [quoteRes, historyRes, analysisRes] = await Promise.all([
         api.get<BatchQuotesResponse>(`/market-data/quotes?symbols=${encodeURIComponent(clean)}`),
-        api.get<{ points: IndexHistoryPoint[] }>(`/market-data/history/${encodeURIComponent(clean)}`),
+        api.get<{ data: Array<{ date: string; open: number; high: number; low: number; close: number; volume?: number }> }>(`/market-history/ohlcv/nse/${encodeURIComponent(clean)}?from=${new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`),
         api.get<AnalysisResponse>(`/recommendations/analyze/${encodeURIComponent(clean)}`),
       ])
       setQuote(quoteRes.quotes?.[0] ?? null)
-      setHistory(historyRes.points ?? [])
+      setHistory((historyRes.data ?? []).map((row) => ({ trade_date: row.date, close: row.close, volume: row.volume ?? 0 })) as IndexHistoryPoint[]
       setAnalysis(analysisRes)
       try {
         const companyResearch = await api.get<{ financials?: unknown }>(`/company-research/${encodeURIComponent(clean)}`)
